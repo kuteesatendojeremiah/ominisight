@@ -1,0 +1,86 @@
+# OmniSight — Cursor Developer Rules
+
+You are working on **OmniSight**, a real-time hybrid Identity Resolution & Video Analytics
+pipeline. It combines local face recognition (FAISS + InsightFace/DeepFace) with a fallback
+to a public OSINT API (FaceCheck.ID) when a face cannot be matched locally.
+
+These rules apply to every file generated or modified in this repository.
+
+## 1. Architecture Boundaries
+
+- `src/pipeline/` owns everything related to the live video path: capturing frames,
+  detecting faces, and matching embeddings against the local FAISS index. Nothing in
+  `pipeline/` may perform network I/O (no `requests`, no `httpx`, no `aiohttp`).
+- `src/services/` owns everything that talks to the outside world (OSINT API calls,
+  HTML scraping) or persists data (SQLite). Nothing in `services/` may touch OpenCV,
+  FAISS, or camera devices directly.
+- `src/app.py` is the only place allowed to import Streamlit. Business logic must never
+  live inside `app.py` — it only orchestrates calls into `pipeline/` and `services/`.
+- `src/config.py` is the single source of truth for environment variables. Never call
+  `os.getenv` / `os.environ` outside of `config.py`.
+
+## 2. Code Quality Standards
+
+- All functions and methods must be fully type-hinted (parameters and return types).
+- Use Python 3.10+ syntax (`from __future__ import annotations` at the top of modules
+  where forward references are useful).
+- No placeholder code, no `TODO` comments, no `pass`-only function bodies, no
+  `# implement this later` comments. Every function must be fully implemented.
+- Comments must explain *why*, not *what*. Do not narrate obvious code.
+- Prefer `dataclasses` / `pydantic`-style structures over loose dicts for anything that
+  crosses a module boundary (e.g. `MatchResult`, `FaceCrop`, `OsintProfile`).
+- Log with the standard `logging` module (module-level `logger = logging.getLogger(__name__)`).
+  Never use bare `print()` in `src/`.
+
+## 3. Error Handling
+
+- Network calls (OSINT API, scraping) MUST be wrapped in explicit `try/except` blocks
+  catching the narrowest reasonable exceptions (`requests.exceptions.Timeout`,
+  `requests.exceptions.ConnectionError`, etc.) and must never raise uncaught exceptions
+  into the Streamlit render loop or the camera capture loop.
+- Camera/frame-read failures must degrade gracefully (skip frame, log a warning) rather
+  than crash the app.
+- Use custom exceptions (defined in the module that owns the domain concept, e.g.
+  `UnknownIdentityException` in `matcher.py`) instead of generic `Exception`.
+
+## 4. Face Recognition & Vector Search Conventions
+
+- Embeddings are always 512-dimensional `float32` numpy arrays (ArcFace standard).
+- FAISS index is `IndexFlatL2`. The match threshold is a named constant
+  (`MATCH_DISTANCE_THRESHOLD`), never a magic number inline.
+- Vector IDs in FAISS map 1:1 to `user_id` strings via the SQLite `profiles` table —
+  never assume the FAISS integer index equals the database primary key without going
+  through the mapping table.
+
+## 5. Secrets & Configuration
+
+- Never hardcode API keys, tokens, or camera RTSP URLs. Everything sensitive is read
+  from `.env` via `src/config.py`, and `.env` itself must never be committed
+  (`.env.example` is the committed template).
+- Do not log secrets, raw API responses containing PII, or full request payloads at
+  `INFO` level or above.
+
+## 6. UI Conventions (`src/app.py`)
+
+- Dark theme via `st.set_page_config` + custom CSS injection; do not rely on
+  Streamlit's default light theme.
+- The camera loop and the OSINT/scrape loop must be decoupled: a slow OSINT lookup
+  must never block rendering of the next camera frame.
+- Session state (`st.session_state`) is the only mechanism used to persist UI state
+  across reruns — do not use global module-level mutable variables for UI state.
+
+## 7. Testing & Validation Expectations
+
+- Any new pure function in `pipeline/` or `services/` should be written so it is
+  unit-testable without a real camera or network connection (accept frames/bytes as
+  parameters rather than reaching out and grabbing them internally).
+- Prefer dependency injection (pass a `requests.Session`, a `faiss.Index`, etc.) over
+  constructing dependencies deep inside business logic functions.
+
+## 8. Notebooks (`notebooks/`)
+
+- Notebooks are Colab-first: include a markdown cell at the top with GPU runtime setup
+  instructions (Runtime → Change runtime type → T4 GPU) and a `pip install` cell.
+- Notebook code must exactly match the conventions used in `src/` (same embedding
+  dimensionality, same model names) so exported artifacts are drop-in compatible with
+  `index/local_faiss.index` and `data/database.db`.

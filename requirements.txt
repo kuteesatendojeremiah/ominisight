@@ -1,0 +1,31 @@
+# --- Core Computer Vision & Camera I/O ---
+opencv-python-headless==4.10.0.84
+
+# --- Face Detection & Recognition ---
+insightface==0.7.3
+deepface==0.0.93
+tf-keras==2.20.1              # Keras 2 compat shim required by deepface's retinaface backend on TF>=2.16
+onnxruntime==1.19.2          # Runtime execution provider for local ONNX models (RetinaFace/ArcFace)
+
+# --- Vector Similarity Search ---
+faiss-cpu==1.8.0.post1
+
+# --- Web Dashboard / UI ---
+streamlit==1.39.0
+
+# --- OSINT / Web Scraping ---
+requests==2.32.3
+aiohttp==3.10.10
+beautifulsoup4==4.12.3
+lxml==5.3.0
+
+# --- Configuration & Environment ---
+python-dotenv==1.0.1
+
+# --- Data Handling & Numerics ---
+numpy==1.26.4
+pandas==2.2.3
+pillow==10.4.0
+
+# --- Database ---
+SQLAlchemy==2.0.36
